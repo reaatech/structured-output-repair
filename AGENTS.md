@@ -44,7 +44,8 @@ packages/core/src/
 
 ```
 packages/mcp/src/
-  index.ts          — Binary entry (#!/usr/bin/env node)
+  index.ts          — Side-effect-free library exports
+  cli.ts            — Binary entry (#!/usr/bin/env node)
   server.ts         — MCP server, structured.repair + structured.analyze tools
   utils.ts          — JSON Schema → Zod converter
 ```

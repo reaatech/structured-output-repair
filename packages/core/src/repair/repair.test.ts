@@ -52,6 +52,28 @@ describe('repair', () => {
     expect(result).toEqual({ name: 'John', age: 30 });
   });
 
+  it('should preserve absolute URLs', async () => {
+    const url = 'https://example.com/a//b';
+    await expect(repair(z.object({ url: z.string() }), JSON.stringify({ url }))).resolves.toEqual({
+      url,
+    });
+  });
+
+  it('should preserve protocol-relative URLs', async () => {
+    const url = '//cdn.example.com/a.js';
+    await expect(repair(z.object({ url: z.string() }), JSON.stringify({ url }))).resolves.toEqual({
+      url,
+    });
+  });
+
+  it('should repair real comments alongside URL strings', async () => {
+    const input = '{"url":"https://example.com", // remove\n"count":1}';
+    await expect(repair(z.object({ url: z.string(), count: z.number() }), input)).resolves.toEqual({
+      url: 'https://example.com',
+      count: 1,
+    });
+  });
+
   it('should throw UnrepairableError for unfixable input', async () => {
     const input = 'this is not json at all';
     await expect(repair(schema, input)).rejects.toThrow(UnrepairableError);
@@ -172,5 +194,15 @@ describe('analyzeInput', () => {
     const result = analyzeInput('{ "a": NaN }');
     expect(result.isValidJson).toBe(false);
     expect(result.issues.some((i) => i.type === 'invalid-value')).toBe(true);
+  });
+
+  it('should scan long dollar-prefixed identifiers for unquoted keys', () => {
+    const result = analyzeInput(`!{ ${'$'.repeat(20_000)}: 1 }`);
+    expect(result.issues.some((issue) => issue.type === 'unquoted-key')).toBe(true);
+  });
+
+  it('should scan long identifiers without a colon in linear time', () => {
+    const result = analyzeInput(`{ ${'$'.repeat(20_000)} }`);
+    expect(result.issues.some((issue) => issue.type === 'unquoted-key')).toBe(false);
   });
 });

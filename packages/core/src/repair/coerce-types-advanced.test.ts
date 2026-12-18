@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { isZodV4Schema } from '../utils/zod-internals.js';
 import { makeCoercedSchema } from './coerce-types.js';
 
 describe('makeCoercedSchema advanced types', () => {
@@ -39,7 +38,7 @@ describe('makeCoercedSchema advanced types', () => {
   });
 
   it('should coerce ZodRecord', () => {
-    const schema = z.record(z.number());
+    const schema = z.record(z.string(), z.number());
     const coerced = makeCoercedSchema(schema);
     const result = coerced.safeParse({ a: '1', b: '2' });
     expect(result.success).toBe(true);
@@ -154,7 +153,7 @@ describe('makeCoercedSchema advanced types', () => {
     const result = coerced.safeParse({ kind: 'a', val: '42' });
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.val).toBe(42);
+      expect(result.data).toEqual({ kind: 'a', val: 42 });
     }
   });
 
@@ -185,27 +184,25 @@ describe('makeCoercedSchema advanced types', () => {
 
   it('should preserve catch function behavior', () => {
     const schema = z.object({
-      val: z.number().catch((ctx) => (ctx.input as unknown as string).length),
+      val: z.number().catch((ctx) => (typeof ctx.input === 'string' ? ctx.input.length : 0)),
     });
     const coerced = makeCoercedSchema(schema);
     const result = coerced.safeParse({ val: 'hello' });
     expect(result.success).toBe(true);
     if (result.success) {
-      // zod 3 hands the catch handler the raw input ('hello' -> length 5);
-      // zod 4 hands it the failed post-coercion value (NaN -> no length).
-      expect(result.data.val).toBe(isZodV4Schema(schema) ? undefined : 5);
+      expect(result.data.val).toBe(5);
     }
   });
 
   it('should handle default with function value', () => {
-    const schema = z.object({ val: z.number().default(() => 42) as z.ZodDefault<z.ZodNumber> });
+    const schema = z.object({ val: z.number().default(() => 42) });
     const coerced = makeCoercedSchema(schema);
     expect(coerced.safeParse({}).success).toBe(true);
     expect(coerced.safeParse({ val: '99' }).success).toBe(true);
   });
 
   it('should pass through unknown schema types', () => {
-    const unknownSchema = { _def: { typeName: 'CustomType' } } as unknown as z.ZodType;
+    const unknownSchema = z.nan();
     const coerced = makeCoercedSchema(unknownSchema);
     expect(coerced).toBe(unknownSchema);
   });

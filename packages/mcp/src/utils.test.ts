@@ -101,12 +101,8 @@ describe('jsonSchemaToZod', () => {
 
   it('should handle empty/invalid input', () => {
     expect(jsonSchemaToZod({})).toBeInstanceOf(z.ZodUnknown);
-    expect(jsonSchemaToZod(null as unknown as Record<string, unknown>)).toBeInstanceOf(
-      z.ZodUnknown,
-    );
-    expect(jsonSchemaToZod('string' as unknown as Record<string, unknown>)).toBeInstanceOf(
-      z.ZodUnknown,
-    );
+    expect(jsonSchemaToZod(null)).toBeInstanceOf(z.ZodUnknown);
+    expect(jsonSchemaToZod('string')).toBeInstanceOf(z.ZodUnknown);
   });
 
   describe('const', () => {
