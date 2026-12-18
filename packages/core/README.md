@@ -4,11 +4,9 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/reaatech/structured-output-repair/blob/main/LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/reaatech/structured-output-repair/ci.yml?branch=main&label=CI)](https://github.com/reaatech/structured-output-repair/actions/workflows/ci.yml)
 
-> **Status:** Pre-1.0 — APIs may change in minor versions. Pin to a specific version in production.
-
 Core repair engine that catches malformed LLM structured outputs and repairs them instead of crashing. Takes a **Zod schema** plus raw LLM output and applies a graduated pipeline of six strategies to produce valid, schema-conforming data.
 
-> **Peer dependency:** `zod` (`^3.23.0 || ^4.4.0`) is a peer dependency — install it in your project alongside this package. Both zod 3 and zod 4 schema objects are supported at runtime.
+> **Peer dependency:** `zod` (`^4.6.6`) is a peer dependency — install a patched Zod 4 release in your project alongside this package.
 
 ## Installation
 

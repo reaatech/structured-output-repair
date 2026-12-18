@@ -2,12 +2,7 @@
  * Repairs common JSON syntax errors found in LLM output.
  */
 export function fixJsonSyntax(input: string): string {
-  let result = input;
-
-  // Remove single-line comments
-  result = result.replace(/\/\/.*$/gm, '');
-  // Remove multi-line comments
-  result = result.replace(/\/\*[\s\S]*?\*\//g, '');
+  let result = stripComments(input);
 
   // Convert single-quoted strings to double-quoted
   result = replaceSingleQuotes(result);
@@ -30,6 +25,70 @@ export function fixJsonSyntax(input: string): string {
   result = balanceBrackets(result);
 
   return result.trim();
+}
+
+function stripComments(input: string): string {
+  let result = '';
+  let quote: '"' | "'" | null = null;
+  let escaped = false;
+
+  for (let i = 0; i < input.length; ) {
+    const char = input[i];
+
+    if (quote) {
+      result += char;
+      i++;
+      if (escaped) {
+        escaped = false;
+      } else if (char === '\\') {
+        escaped = true;
+      } else if (char === quote) {
+        quote = null;
+      }
+      continue;
+    }
+
+    if (char === '"' || char === "'") {
+      quote = char;
+      result += char;
+      i++;
+      continue;
+    }
+
+    if (char === '/' && input[i + 1] === '/') {
+      i += 2;
+      while (i < input.length && input[i] !== '\r' && input[i] !== '\n') {
+        i++;
+      }
+      continue;
+    }
+
+    if (char === '/' && input[i + 1] === '*') {
+      i += 2;
+      while (i < input.length) {
+        if (input[i] === '*' && input[i + 1] === '/') {
+          i += 2;
+          break;
+        }
+        if (input[i] === '\r' || input[i] === '\n') {
+          result += input[i];
+        }
+        i++;
+      }
+
+      const previous = result[result.length - 1];
+      const next = input[i];
+      if (previous && next && !/\s/.test(previous) && !/\s/.test(next)) {
+        result += ' ';
+      }
+      continue;
+    }
+
+    result += char;
+    i++;
+  }
+
+  return result;
 }
 
 /**

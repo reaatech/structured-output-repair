@@ -230,13 +230,14 @@ export function repairOutput<T extends z.ZodType>(
 }
 
 /** Formats a Zod issue path as a dot/bracket string, e.g. `address.zip` or `tags[0]`. */
-function formatPath(path: ReadonlyArray<string | number>): string {
+function formatPath(path: ReadonlyArray<PropertyKey>): string {
   let out = '';
   for (const segment of path) {
     if (typeof segment === 'number') {
       out += `[${segment}]`;
     } else {
-      out += out.length > 0 ? `.${segment}` : segment;
+      const key = String(segment);
+      out += out.length > 0 ? `.${key}` : key;
     }
   }
   return out;
@@ -312,7 +313,7 @@ export function analyzeInput(input: string): InputAnalysis {
     if (message.includes('Unexpected token') && /'/.test(cleaned)) {
       issues.push({ type: 'single-quote', description: 'Possible single quotes used' });
     }
-    if (message.includes('Unexpected token') && /[a-zA-Z_$][a-zA-Z0-9_$]*\s*:/.test(cleaned)) {
+    if (message.includes('Unexpected token') && hasUnquotedKey(cleaned)) {
       issues.push({ type: 'unquoted-key', description: 'Possible unquoted object keys' });
     }
     if (message.includes('Unexpected string') || message.includes('Unexpected token')) {
@@ -339,4 +340,16 @@ export function analyzeInput(input: string): InputAnalysis {
   }
 
   return { isValidJson, issues, hasFences };
+}
+
+function hasUnquotedKey(input: string): boolean {
+  const identifiers = /[a-zA-Z_$][a-zA-Z0-9_$]*/g;
+  for (const match of input.matchAll(identifiers)) {
+    let cursor = match.index + match[0].length;
+    while (cursor < input.length && /\s/.test(input[cursor])) {
+      cursor++;
+    }
+    if (input[cursor] === ':') return true;
+  }
+  return false;
 }

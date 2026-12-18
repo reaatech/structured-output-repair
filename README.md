@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/reaatech/structured-output-repair/actions/workflows/ci.yml/badge.svg)](https://github.com/reaatech/structured-output-repair/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-blue)](https://www.typescriptlang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.1-blue)](https://www.typescriptlang.org/)
 
 > Repair malformed LLM structured outputs instead of crashing.
 

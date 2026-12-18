@@ -1,15 +1,27 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import type { TextContent } from '@modelcontextprotocol/sdk/types.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createStructuredRepairServer } from './server.js';
 
-type TextContent = { type: string; text: string };
+type ClientToolResult = Awaited<ReturnType<Client['callTool']>>;
 
-function getContent(result: { content: unknown }): TextContent {
-  const items = (result as unknown as { content: unknown[] }).content as TextContent[];
-  const item = items[0];
-  if (!item) throw new Error('No content in tool result');
-  return item;
+function getContent(result: ClientToolResult): TextContent {
+  if (!('content' in result) || !Array.isArray(result.content)) {
+    throw new Error('No content in tool result');
+  }
+  const item: unknown = result.content[0];
+  if (
+    typeof item !== 'object' ||
+    item === null ||
+    !('type' in item) ||
+    item.type !== 'text' ||
+    !('text' in item) ||
+    typeof item.text !== 'string'
+  ) {
+    throw new Error('No text content in tool result');
+  }
+  return { type: 'text', text: item.text };
 }
 
 describe('MCP Server', () => {
@@ -51,7 +63,7 @@ describe('MCP Server', () => {
       },
     });
 
-    const content = getContent(result as unknown as { content: unknown });
+    const content = getContent(result);
     expect(content.type).toBe('text');
     const parsed = JSON.parse(content.text);
     expect(parsed.success).toBe(true);
@@ -73,7 +85,7 @@ describe('MCP Server', () => {
       },
     });
 
-    const content = getContent(result as unknown as { content: unknown });
+    const content = getContent(result);
     expect(content.type).toBe('text');
     const parsed = JSON.parse(content.text);
     expect(parsed.success).toBe(true);
@@ -95,7 +107,7 @@ describe('MCP Server', () => {
       },
     });
 
-    const content = getContent(result as unknown as { content: unknown });
+    const content = getContent(result);
     expect(content.type).toBe('text');
     const parsed = JSON.parse(content.text);
     expect(parsed.success).toBe(false);
@@ -109,7 +121,7 @@ describe('MCP Server', () => {
       },
     });
 
-    const content = getContent(result as unknown as { content: unknown });
+    const content = getContent(result);
     expect(content.type).toBe('text');
     const parsed = JSON.parse(content.text);
     expect(parsed.hasFences).toBe(true);
@@ -134,7 +146,7 @@ describe('MCP Server', () => {
       },
     });
 
-    const content = getContent(result as unknown as { content: unknown });
+    const content = getContent(result);
     expect(content.type).toBe('text');
     expect(content.text.startsWith('Invalid arguments')).toBe(true);
   });
@@ -147,7 +159,7 @@ describe('MCP Server', () => {
       },
     });
 
-    const content = getContent(result as unknown as { content: unknown });
+    const content = getContent(result);
     expect(content.type).toBe('text');
   });
 
@@ -160,7 +172,7 @@ describe('MCP Server', () => {
       },
     });
 
-    const content = getContent(result as unknown as { content: unknown });
+    const content = getContent(result);
     expect(content.type).toBe('text');
   });
 });

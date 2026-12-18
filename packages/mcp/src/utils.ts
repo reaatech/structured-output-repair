@@ -1,6 +1,45 @@
 import { z } from 'zod';
 
-type JsonSchema = Record<string, unknown>;
+type Literal = string | number | bigint | boolean | null | undefined;
+
+type JsonSchema = {
+  $ref?: unknown;
+  type?: unknown;
+  enum?: unknown;
+  const?: unknown;
+  default?: unknown;
+  anyOf?: unknown;
+  oneOf?: unknown;
+  allOf?: unknown;
+  properties?: unknown;
+  required?: unknown;
+  additionalProperties?: unknown;
+  items?: unknown;
+  minItems?: unknown;
+  maxItems?: unknown;
+  minLength?: unknown;
+  maxLength?: unknown;
+  pattern?: unknown;
+  format?: unknown;
+  minimum?: unknown;
+  maximum?: unknown;
+  [key: string]: unknown;
+};
+
+function isJsonSchema(value: unknown): value is JsonSchema {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isLiteral(value: unknown): value is Literal {
+  return (
+    value === null ||
+    value === undefined ||
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'bigint' ||
+    typeof value === 'boolean'
+  );
+}
 
 /**
  * Converts a JSON Schema object to a Zod schema.
@@ -11,16 +50,16 @@ type JsonSchema = Record<string, unknown>;
  * (including recursive refs), nullable `type` arrays (e.g. `["string","null"]`),
  * string `format` (email/uri/url/uuid/date-time), and `default` values.
  */
-export function jsonSchemaToZod(schema: JsonSchema): z.ZodType {
-  return convert(schema, schema, new Map());
+export function jsonSchemaToZod(schema: unknown): z.ZodType {
+  return convert(schema, isJsonSchema(schema) ? schema : {}, new Map());
 }
 
-function convert(schema: JsonSchema, root: JsonSchema, cache: Map<string, z.ZodType>): z.ZodType {
+function convert(schema: unknown, root: JsonSchema, cache: Map<string, z.ZodType>): z.ZodType {
   const base = convertInner(schema, root, cache);
   // Apply a JSON Schema `default` to any node that declares one.
-  if (schema && typeof schema === 'object' && 'default' in schema) {
+  if (isJsonSchema(schema) && 'default' in schema) {
     try {
-      return base.default((schema as { default: unknown }).default);
+      return base.default(schema.default);
     } catch {
       return base;
     }
@@ -28,24 +67,12 @@ function convert(schema: JsonSchema, root: JsonSchema, cache: Map<string, z.ZodT
   return base;
 }
 
-function convertInner(
-  schema: JsonSchema,
-  root: JsonSchema,
-  cache: Map<string, z.ZodType>,
-): z.ZodType {
-  if (!schema || typeof schema !== 'object') {
+function convertInner(schema: unknown, root: JsonSchema, cache: Map<string, z.ZodType>): z.ZodType {
+  if (!isJsonSchema(schema)) {
     return z.unknown();
   }
 
-  const {
-    type,
-    enum: enumValues,
-    const: constValue,
-  } = schema as {
-    type?: string | string[];
-    enum?: unknown[];
-    const?: unknown;
-  };
+  const { type, enum: enumValues, const: constValue } = schema;
 
   // $ref — resolve against the document root, supporting recursion via z.lazy.
   if (typeof schema.$ref === 'string') {
@@ -61,7 +88,7 @@ function convertInner(
 
   // const — a single allowed value.
   if ('const' in schema) {
-    return z.literal(constValue as z.Primitive);
+    return isLiteral(constValue) ? z.literal(constValue) : z.never();
   }
 
   // enum
@@ -70,13 +97,15 @@ function convertInner(
     if (stringEnums.length === enumValues.length) {
       return z.enum(stringEnums as [string, ...string[]]);
     }
-    const literals = enumValues.map((v) => z.literal(v as z.Primitive));
-    if (literals.length === 1) return literals[0];
-    return z.union(literals as unknown as [z.ZodType, z.ZodType, ...z.ZodType[]]);
+    const literals = enumValues.filter(isLiteral).map((value) => z.literal(value));
+    const [first, second, ...rest] = literals;
+    if (!first) return z.never();
+    if (!second) return first;
+    return z.union([first, second, ...rest]);
   }
 
   // anyOf / oneOf — union of subschemas.
-  const unionOf = (schema.anyOf ?? schema.oneOf) as JsonSchema[] | undefined;
+  const unionOf = schema.anyOf ?? schema.oneOf;
   if (Array.isArray(unionOf) && unionOf.length > 0) {
     const options = unionOf.map((s) => convert(s, root, cache));
     if (options.length === 1) return options[0];
@@ -84,7 +113,7 @@ function convertInner(
   }
 
   // allOf — intersection of subschemas.
-  const allOf = schema.allOf as JsonSchema[] | undefined;
+  const allOf = schema.allOf;
   if (Array.isArray(allOf) && allOf.length > 0) {
     const parts = allOf.map((s) => convert(s, root, cache));
     return parts.reduce((acc, cur) => z.intersection(acc, cur));
@@ -128,17 +157,19 @@ function convertObject(
   root: JsonSchema,
   cache: Map<string, z.ZodType>,
 ): z.ZodType {
-  const properties = schema.properties as Record<string, JsonSchema> | undefined;
-  const required = schema.required as string[] | undefined;
+  const properties = isJsonSchema(schema.properties) ? schema.properties : undefined;
+  const required = Array.isArray(schema.required)
+    ? schema.required.filter((value): value is string => typeof value === 'string')
+    : undefined;
   const additional = schema.additionalProperties;
 
   if (!properties) {
     // No declared properties — model as a record or empty object.
     if (additional && typeof additional === 'object') {
-      return z.record(convert(additional as JsonSchema, root, cache));
+      return z.record(z.string(), convert(additional, root, cache));
     }
     if (additional === false) return z.object({}).strict();
-    return z.record(z.unknown());
+    return z.record(z.string(), z.unknown());
   }
 
   const shape: Record<string, z.ZodType> = {};
@@ -159,7 +190,7 @@ function convertObject(
     return obj.passthrough();
   }
   if (additional && typeof additional === 'object') {
-    return obj.catchall(convert(additional as JsonSchema, root, cache));
+    return obj.catchall(convert(additional, root, cache));
   }
   return obj;
 }
@@ -170,16 +201,16 @@ function convertArray(
   cache: Map<string, z.ZodType>,
 ): z.ZodType {
   const items = schema.items;
-  const minItems = schema.minItems as number | undefined;
-  const maxItems = schema.maxItems as number | undefined;
+  const minItems = typeof schema.minItems === 'number' ? schema.minItems : undefined;
+  const maxItems = typeof schema.maxItems === 'number' ? schema.maxItems : undefined;
 
   // Tuple form: `items` is an array of positional schemas.
   if (Array.isArray(items)) {
-    const tupleItems = items.map((s) => convert(s as JsonSchema, root, cache));
+    const tupleItems = items.map((item) => convert(item, root, cache));
     return z.tuple(tupleItems as [z.ZodType, ...z.ZodType[]]);
   }
 
-  const element = items ? convert(items as JsonSchema, root, cache) : z.unknown();
+  const element = items ? convert(items, root, cache) : z.unknown();
   let arr = z.array(element);
   if (minItems !== undefined) arr = arr.min(minItems);
   if (maxItems !== undefined) arr = arr.max(maxItems);
@@ -187,25 +218,18 @@ function convertArray(
 }
 
 function convertString(schema: JsonSchema): z.ZodType {
-  const { minLength, maxLength, pattern, format } = schema as {
-    minLength?: number;
-    maxLength?: number;
-    pattern?: string;
-    format?: string;
-  };
-
   let s = z.string();
-  if (minLength !== undefined) s = s.min(minLength);
-  if (maxLength !== undefined) s = s.max(maxLength);
-  if (pattern) {
+  if (typeof schema.minLength === 'number') s = s.min(schema.minLength);
+  if (typeof schema.maxLength === 'number') s = s.max(schema.maxLength);
+  if (typeof schema.pattern === 'string') {
     try {
-      s = s.regex(new RegExp(pattern));
+      s = s.regex(new RegExp(schema.pattern));
     } catch {
       // Ignore invalid/unsupported regex patterns rather than throwing.
     }
   }
 
-  switch (format) {
+  switch (schema.format) {
     case 'email':
       return s.email();
     case 'uri':
@@ -221,10 +245,9 @@ function convertString(schema: JsonSchema): z.ZodType {
 }
 
 function applyNumberConstraints(base: z.ZodNumber, schema: JsonSchema): z.ZodNumber {
-  const { minimum, maximum } = schema as { minimum?: number; maximum?: number };
   let n = base;
-  if (minimum !== undefined) n = n.min(minimum);
-  if (maximum !== undefined) n = n.max(maximum);
+  if (typeof schema.minimum === 'number') n = n.min(schema.minimum);
+  if (typeof schema.maximum === 'number') n = n.max(schema.maximum);
   return n;
 }
 
@@ -237,11 +260,8 @@ function resolveRef(ref: string, root: JsonSchema): JsonSchema | null {
     .map((s) => s.replace(/~1/g, '/').replace(/~0/g, '~'));
   let current: unknown = root;
   for (const segment of segments) {
-    if (current && typeof current === 'object' && segment in (current as object)) {
-      current = (current as Record<string, unknown>)[segment];
-    } else {
-      return null;
-    }
+    if (!isJsonSchema(current) || !(segment in current)) return null;
+    current = current[segment];
   }
-  return current && typeof current === 'object' ? (current as JsonSchema) : null;
+  return isJsonSchema(current) ? current : null;
 }

@@ -1,5 +1,7 @@
 import type { z } from 'zod';
 
+type RawDef = Record<string, unknown>;
+
 /**
  * Zod major-version detection and version-agnostic schema introspection.
  *
@@ -44,24 +46,14 @@ export function zodVersion(schema: unknown): ZodVersion {
  * transparently returns `schema._zod.def` for zod 4 schemas and
  * `schema._def` for zod 3 schemas.
  *
- * The double-cast through `unknown` avoids the use of `any` while
- * still providing typed access to Zod implementation internals.
+ * A concrete internal definition record keeps caller-controlled assertions
+ * out of the schema introspection helpers.
  */
-export function zodDef<Def>(schema: z.ZodType): Def {
-  const bag = schema as unknown as { _def?: Def; _zod?: { def: Def } };
-  return (isZodV4Schema(schema) ? bag._zod?.def : bag._def) as Def;
-}
-
-/**
- * Accesses Zod internal properties that are exposed as public getters
- * but not reflected in the base ZodType type. Accepts a property name
- * and returns the value cast to the expected type.
- *
- * Used only as a fallback for properties that are genuinely public
- * on the Zod class instance but inaccessible through base ZodType.
- */
-export function zodProp<T>(schema: z.ZodType, prop: string): T {
-  return (schema as unknown as Record<string, unknown>)[prop] as T;
+export function zodDef(schema: z.ZodType): RawDef {
+  if (isZodV4Schema(schema)) {
+    return (schema as z.ZodType & { _zod: { def: RawDef } })._zod.def;
+  }
+  return (schema as z.ZodType & { _def: RawDef })._def;
 }
 
 /** Normalized schema kind, shared across zod 3 and zod 4. */
@@ -160,15 +152,13 @@ const V4_TYPE_TAGS: ReadonlySet<string> = new Set([
   'intersection',
 ]);
 
-type RawDef = Record<string, unknown>;
-
 /**
  * Returns the normalized kind of a schema, dispatching on zod 3 vs zod 4
  * internals. Kinds the engine does not understand (zod 3 `ZodNaN`,
  * `ZodBranded`, …; zod 4 `readonly`, `template_literal`, …) return `'other'`.
  */
 export function zodKind(schema: z.ZodType): ZodKind {
-  const def = zodDef<RawDef>(schema);
+  const def = zodDef(schema);
   if (!def) return 'other';
 
   if (isZodV4Schema(schema)) {
@@ -200,24 +190,24 @@ export function zodKind(schema: z.ZodType): ZodKind {
 
 /** Inner schema of optional / nullable / default / catch wrappers. */
 export function getInnerType(schema: z.ZodType): z.ZodType {
-  return zodDef<RawDef>(schema).innerType as z.ZodType;
+  return zodDef(schema).innerType as z.ZodType;
 }
 
 /** Inner schema of a promise (zod 3 stores it as `def.type`, zod 4 as `def.innerType`). */
 export function getPromiseInnerType(schema: z.ZodType): z.ZodType {
-  const def = zodDef<RawDef>(schema);
+  const def = zodDef(schema);
   return (isZodV4Schema(schema) ? def.innerType : def.type) as z.ZodType;
 }
 
 /** Object shape (zod 3 stores a `shape()` thunk, zod 4 a plain object). */
 export function getObjectShape(schema: z.ZodType): Record<string, z.ZodType> {
-  const shape = zodDef<RawDef>(schema).shape;
+  const shape = zodDef(schema).shape;
   return (typeof shape === 'function' ? shape() : shape) as Record<string, z.ZodType>;
 }
 
 /** Extra-key policy of an object schema. */
 export function getUnknownKeysMode(schema: z.ZodType): 'strict' | 'passthrough' | 'strip' {
-  const def = zodDef<RawDef>(schema);
+  const def = zodDef(schema);
   if (!isZodV4Schema(schema)) {
     return (def.unknownKeys as 'strict' | 'passthrough' | 'strip') ?? 'strip';
   }
@@ -225,47 +215,47 @@ export function getUnknownKeysMode(schema: z.ZodType): 'strict' | 'passthrough' 
   // else (loose objects use unknown) = passthrough, absent = strip.
   const catchall = def.catchall as z.ZodType | undefined;
   if (!catchall) return 'strip';
-  const catchallType = zodDef<RawDef>(catchall).type as string;
+  const catchallType = zodDef(catchall).type as string;
   return catchallType === 'never' ? 'strict' : 'passthrough';
 }
 
 /** Element schema of an array (zod 3 stores it as `def.type`, zod 4 as `def.element`). */
 export function getArrayElement(schema: z.ZodType): z.ZodType {
-  const def = zodDef<RawDef>(schema);
+  const def = zodDef(schema);
   return (isZodV4Schema(schema) ? def.element : def.type) as z.ZodType;
 }
 
 /** Key and value schemas of a record. */
 export function getRecordKeyValue(schema: z.ZodType): { keyType: z.ZodType; valueType: z.ZodType } {
-  const def = zodDef<RawDef>(schema);
+  const def = zodDef(schema);
   return { keyType: def.keyType as z.ZodType, valueType: def.valueType as z.ZodType };
 }
 
 /** Key and value schemas of a map. */
 export function getMapKeyValue(schema: z.ZodType): { keyType: z.ZodType; valueType: z.ZodType } {
-  const def = zodDef<RawDef>(schema);
+  const def = zodDef(schema);
   return { keyType: def.keyType as z.ZodType, valueType: def.valueType as z.ZodType };
 }
 
 /** Value schema of a set. */
 export function getSetValueType(schema: z.ZodType): z.ZodType {
-  return zodDef<RawDef>(schema).valueType as z.ZodType;
+  return zodDef(schema).valueType as z.ZodType;
 }
 
 /** Items and rest schema of a tuple. */
 export function getTupleItems(schema: z.ZodType): { items: z.ZodType[]; rest: z.ZodType | null } {
-  const def = zodDef<RawDef>(schema);
+  const def = zodDef(schema);
   return { items: def.items as z.ZodType[], rest: (def.rest as z.ZodType | null) ?? null };
 }
 
 /** Options of a union or discriminated union. */
 export function getUnionOptions(schema: z.ZodType): z.ZodType[] {
-  return zodDef<RawDef>(schema).options as z.ZodType[];
+  return zodDef(schema).options as z.ZodType[];
 }
 
 /** String values of an enum (zod 3 `def.values` array, zod 4 `def.entries` record). */
 export function getEnumValues(schema: z.ZodType): string[] {
-  const def = zodDef<RawDef>(schema);
+  const def = zodDef(schema);
   if (isZodV4Schema(schema)) {
     return Object.values(def.entries as Record<string, string>);
   }
@@ -274,7 +264,7 @@ export function getEnumValues(schema: z.ZodType): string[] {
 
 /** Values of a literal, normalized to an array (zod 3 `def.value`, zod 4 `def.values`). */
 export function getLiteralValues(schema: z.ZodType): unknown[] {
-  const def = zodDef<RawDef>(schema);
+  const def = zodDef(schema);
   if (isZodV4Schema(schema)) {
     return def.values as unknown[];
   }
@@ -286,7 +276,7 @@ export function getNativeEnumValues(schema: z.ZodType): {
   [k: string]: string | number;
   [nu: number]: string;
 } {
-  return zodDef<RawDef>(schema).values as { [k: string]: string | number; [nu: number]: string };
+  return zodDef(schema).values as { [k: string]: string | number; [nu: number]: string };
 }
 
 /**
@@ -294,22 +284,22 @@ export function getNativeEnumValues(schema: z.ZodType): {
  * or a thunk; zod 4 exposes a getter that already evaluates thunks.
  */
 export function getDefaultValue(schema: z.ZodType): unknown {
-  const raw = zodDef<RawDef>(schema).defaultValue;
+  const raw = zodDef(schema).defaultValue;
   return typeof raw === 'function' ? (raw as () => unknown)() : raw;
 }
 
 /** Catch handler of a catch wrapper (a `(ctx) => value` function in both versions). */
 export function getCatchValue(schema: z.ZodType): (input: unknown) => unknown {
-  return zodDef<RawDef>(schema).catchValue as (input: unknown) => unknown;
+  return zodDef(schema).catchValue as (input: unknown) => unknown;
 }
 
 /** Getter of a lazy schema. */
 export function getLazyGetter(schema: z.ZodType): () => z.ZodType {
-  return zodDef<RawDef>(schema).getter as () => z.ZodType;
+  return zodDef(schema).getter as () => z.ZodType;
 }
 
 /** Left and right schemas of an intersection. */
 export function getIntersectionSides(schema: z.ZodType): { left: z.ZodType; right: z.ZodType } {
-  const def = zodDef<RawDef>(schema);
+  const def = zodDef(schema);
   return { left: def.left as z.ZodType, right: def.right as z.ZodType };
 }

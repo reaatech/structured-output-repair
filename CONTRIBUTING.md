@@ -22,8 +22,8 @@ Please be respectful and constructive in your interactions. We are committed to 
 
 ### Prerequisites
 
-- Node.js 22 (pinned in `.nvmrc`)
-- pnpm 10.22+ (package manager)
+- Node.js 22.18+ (pinned in `.nvmrc`)
+- pnpm 12.29+ (package manager)
 - Git
 
 ### Setup
@@ -230,8 +230,8 @@ pnpm changeset
 # Version packages (updates CHANGELOGs + package.json versions)
 pnpm version-packages
 
-# Publish to npm
-pnpm release
+# Publish from GitHub after npm trusted publishers are configured
+# Actions → Release → Run workflow
 ```
 
 ## Resources

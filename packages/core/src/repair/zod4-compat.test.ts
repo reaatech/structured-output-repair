@@ -1,14 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { isZodV4Schema } from '../utils/zod-internals.js';
 import { coerceTypes, removeExtraFields, repairOutput } from './index.js';
 
 /**
- * Targeted coverage for schema shapes whose internals differ between
- * zod 3 and zod 4. This file runs under both vitest projects (`zod3` and
- * the `zod4`-aliased one), so every assertion here must hold on either
- * version; the `describe` block at the bottom gates genuinely v4-only
- * constructors (`z.strictObject`, multi-value literals, …) at runtime.
+ * Targeted coverage for schema shapes whose Zod 4 internals require
+ * version-specific handling in coercion and field removal.
  */
 describe('version-agnostic schema shapes', () => {
   it('repairs enum values inside nested objects', () => {
@@ -42,14 +38,14 @@ describe('version-agnostic schema shapes', () => {
   });
 
   it('coerces record values', () => {
-    const schema = z.record(z.number());
+    const schema = z.record(z.string(), z.number());
     const result = coerceTypes(schema, { a: '1', b: '2' });
     expect(result).toEqual({ a: 1, b: 2 });
   });
 
   it('strips extra fields in records and nested arrays', () => {
     const schema = z.object({
-      scores: z.record(z.object({ value: z.number() })),
+      scores: z.record(z.string(), z.object({ value: z.number() })),
       tags: z.array(z.object({ label: z.string() })),
     });
     const cleaned = removeExtraFields(schema, {
@@ -74,29 +70,22 @@ describe('version-agnostic schema shapes', () => {
   });
 });
 
-describe('zod 4 only schema shapes', () => {
-  const isV4 = isZodV4Schema(z.string());
-  // v4-only constructors, typed loosely so the file still typechecks against zod 3.
-  const z4 = z as unknown as {
-    strictObject: (shape: Record<string, z.ZodType>) => z.ZodType;
-    looseObject: (shape: Record<string, z.ZodType>) => z.ZodType;
-  };
-
-  it.skipIf(!isV4)('strictObject strips hallucinated fields', () => {
-    const schema = z4.strictObject({ val: z.number() });
+describe('zod 4 specific schema shapes', () => {
+  it('strictObject strips hallucinated fields', () => {
+    const schema = z.strictObject({ val: z.number() });
     const result = repairOutput({ schema, input: '{"val": "3", "extra": 1}' });
     expect(result.success).toBe(true);
     expect(result.data).toEqual({ val: 3 });
   });
 
-  it.skipIf(!isV4)('looseObject keeps unknown fields untouched', () => {
-    const schema = z4.looseObject({ val: z.number() });
+  it('looseObject keeps unknown fields untouched', () => {
+    const schema = z.looseObject({ val: z.number() });
     const data = { val: 1, extra: 'kept' };
     expect(removeExtraFields(schema, data)).toEqual(data);
   });
 
-  it.skipIf(!isV4)('multi-value literal survives coercion', () => {
-    const schema = z.object({ val: (z.literal as (value: unknown) => z.ZodType)([1, 'one']) });
+  it('multi-value literal survives coercion', () => {
+    const schema = z.object({ val: z.literal([1, 'one']) });
     const result = repairOutput({ schema, input: '{"val": "one"}' });
     expect(result.success).toBe(true);
     expect(result.data).toEqual({ val: 'one' });

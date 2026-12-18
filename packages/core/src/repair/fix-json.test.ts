@@ -75,6 +75,57 @@ describe('fixJsonSyntax', () => {
     expect(fixJsonSyntax(input)).toBe(expected);
   });
 
+  it('should preserve URL-like text and comment markers inside strings', () => {
+    const inputs = [
+      '{"url":"https://example.com/a//b"}',
+      '{"url":"//cdn.example.com/a.js"}',
+      '{"note":"keep // this"}',
+      '{"note":"keep /* this */"}',
+    ];
+
+    for (const input of inputs) {
+      expect(fixJsonSyntax(input)).toBe(input);
+    }
+  });
+
+  it('should preserve comment markers in single-quoted strings', () => {
+    const result = fixJsonSyntax("{'url':'https://example.com','note':'keep /* this */'}");
+    expect(JSON.parse(result)).toEqual({
+      url: 'https://example.com',
+      note: 'keep /* this */',
+    });
+  });
+
+  it('should honor escaped quotes and backslashes before comment markers', () => {
+    const inputs = [
+      '{"note":"say \\"hello\\" // still a string"}',
+      '{"note":"C:\\\\temp\\\\ // still a string"}',
+      '{"note":"say \\"hello\\" /* still a string */"}',
+    ];
+
+    for (const input of inputs) {
+      expect(fixJsonSyntax(input)).toBe(input);
+    }
+  });
+
+  it('should remove comments outside strings while preserving URLs and newlines', () => {
+    const input = '{"url":"https://example.com", // remove\r\n"count":1/* remove\r\nthis */}';
+    const result = fixJsonSyntax(input);
+    expect(JSON.parse(result)).toEqual({ url: 'https://example.com', count: 1 });
+    expect(result).toContain('\r\n"count":1');
+    expect(result).toContain('1\r\n}');
+  });
+
+  it('should keep adjacent tokens separated when removing comments', () => {
+    expect(JSON.parse(fixJsonSyntax('{a/* remove */:1}'))).toEqual({ a: 1 });
+    expect(JSON.parse(fixJsonSyntax('{"a":1/* remove */"b":2}'))).toEqual({ a: 1, b: 2 });
+  });
+
+  it('should terminate cleanly for unterminated comments', () => {
+    expect(JSON.parse(fixJsonSyntax('{"a":1// remove'))).toEqual({ a: 1 });
+    expect(JSON.parse(fixJsonSyntax('{"a":1/* remove'))).toEqual({ a: 1 });
+  });
+
   it('should handle complex nested issues', () => {
     const input = `{
       "user": {

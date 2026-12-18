@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import type { $ZodRecordKey } from 'zod/v4/core';
+
 import { SchemaMismatchError } from '../utils/errors.js';
 import {
   getArrayElement,
@@ -22,6 +24,8 @@ import {
   zodKind,
 } from '../utils/zod-internals.js';
 
+type Literal = string | number | bigint | boolean | null | undefined;
+
 /**
  * Creates a coerced version of a Zod schema.
  * Supported kinds: string, number, boolean, bigint, date,
@@ -33,7 +37,11 @@ import {
  * the `zod` module resolved by the consumer (which is the same version that
  * created the input schema in any sane installation).
  */
-export function makeCoercedSchema(schema: z.ZodType): z.ZodType {
+export function makeCoercedSchema<T extends z.ZodType>(schema: T): z.ZodType<z.output<T>> {
+  return makeCoercedSchemaInternal(schema) as z.ZodType<z.output<T>>;
+}
+
+function makeCoercedSchemaInternal(schema: z.ZodType): z.ZodType {
   const kind = zodKind(schema);
 
   // Primitives
@@ -53,9 +61,9 @@ export function makeCoercedSchema(schema: z.ZodType): z.ZodType {
     const values = getLiteralValues(schema);
     if (isZodV4Schema(schema) && values.length > 1) {
       // zod 4 literals can hold several values; z.literal accepts an array there.
-      return (z.literal as (value: unknown) => z.ZodType)(values);
+      return z.literal(values as Literal[]);
     }
-    return z.literal(values[0] as z.Primitive);
+    return z.literal(values[0] as Literal);
   }
   if (kind === 'enum') {
     return z.enum(getEnumValues(schema) as [string, ...string[]]);
@@ -109,11 +117,7 @@ export function makeCoercedSchema(schema: z.ZodType): z.ZodType {
   }
   if (kind === 'record') {
     const { keyType, valueType } = getRecordKeyValue(schema);
-    if (isZodV4Schema(schema)) {
-      // zod 4 records always carry an explicit key schema; preserve it.
-      return z.record(makeCoercedSchema(keyType), makeCoercedSchema(valueType));
-    }
-    return z.record(makeCoercedSchema(valueType));
+    return z.record(makeCoercedSchema(keyType) as $ZodRecordKey, makeCoercedSchema(valueType));
   }
   if (kind === 'map') {
     const { keyType, valueType } = getMapKeyValue(schema);

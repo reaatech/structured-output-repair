@@ -36,25 +36,32 @@ export interface FieldError {
   message: string;
 }
 
-export interface RepairResult<T> {
-  success: boolean;
-  data: T | null;
+type RepairResultBase = {
   originalInput: string;
   repairedInput?: string;
   steps: RepairStep[];
   errors: RepairError[];
-  /**
-   * Best-effort data when repair fails after JSON was successfully parsed.
-   * Contains the most-repaired value that still failed schema validation —
-   * useful for partial recovery and debugging. `undefined` if parsing failed.
-   */
-  partialData?: unknown;
-  /**
-   * Per-field schema validation errors from the final failed validation
-   * attempt. Populated only on failure when JSON parsed successfully.
-   */
-  fieldErrors?: FieldError[];
-}
+};
+
+export type RepairResult<T> =
+  | (RepairResultBase & {
+      success: true;
+      data: T;
+      partialData?: never;
+      fieldErrors?: never;
+    })
+  | (RepairResultBase & {
+      success: false;
+      data: null;
+      /**
+       * Best-effort data when repair fails after JSON was successfully parsed.
+       * Contains the most-repaired value that still failed schema validation —
+       * useful for partial recovery and debugging. `undefined` if parsing failed.
+       */
+      partialData?: unknown;
+      /** Per-field schema validation errors from the final failed validation attempt. */
+      fieldErrors?: FieldError[];
+    });
 
 export interface RepairFailureContext {
   originalInput: string;
