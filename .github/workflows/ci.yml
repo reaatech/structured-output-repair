@@ -207,6 +207,9 @@ jobs:
       - name: Verify packed packages and MCP CLI
         run: pnpm smoke:packed
 
+      - name: Verify smoke tests leave a clean tree
+        run: git diff --exit-code
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:
