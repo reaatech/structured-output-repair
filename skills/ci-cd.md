@@ -23,6 +23,8 @@ An AI agent with this skill can:
    - Uses `changesets/action@v2` for automated versioning and publication
    - Publishes to npm using trusted publishing with `PNPM_CONFIG_PROVENANCE: 'true'`
    - Uses `pnpm version-packages:ci` and `pnpm release` for CI-safe versioning and publication
+   - Mirrors newly published npm versions through the reusable GitHub Packages workflow
+   - Supports dry-run and targeted manual backfills with remote tag/npm verification and existing-version skipping
    - Concurrency with `cancel-in-progress: false`
 
 3. **Configure Dependabot** (`.github/dependabot.yml`)

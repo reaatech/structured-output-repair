@@ -89,7 +89,7 @@ Package directory names map to npm names via a prefix strip:
 | `packages/core` | `@reaatech/structured-repair-core` |
 | `packages/mcp` | `@reaatech/structured-repair-mcp` |
 
-The release workflow mirror step uses `${name#@reaatech/structured-repair-}` to convert back.
+The GitHub Packages mirror publishes directly from each package directory so pnpm converts workspace dependency ranges to released versions.
 
 ### Per-package tsconfig.json
 

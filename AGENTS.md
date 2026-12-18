@@ -80,6 +80,10 @@ pnpm format
 pnpm typecheck
 ```
 
+### Package Releases
+
+The manual **Release** workflow publishes public packages to npm through Changesets and GitHub OIDC, then mirrors only the newly published versions to GitHub Packages. The separate reusable **GitHub Packages** workflow supports idempotent manual backfills: an empty package list selects all current public `packages/*` manifests, and every selected version must have an exact npm record and matching remote release tag. Tagged commits are tested, built, and packed-smoke-tested in temporary worktrees. Existing mirror versions are skipped, private packages are excluded, and GitHub Packages authentication uses an isolated workflow `GITHUB_TOKEN` with job-scoped `packages: write`. See `CONTRIBUTING.md` for dry-run and targeted backfill commands.
+
 ## Coding Conventions
 
 1. **Runtime validation:** Use Zod for all external-facing data. Never trust raw JSON from LLMs.
