@@ -1,15 +1,20 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { packageManager } = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
 const temporary = await mkdtemp(path.join(tmpdir(), 'structured-repair-packed-'));
 
 function run(command, args, options = {}) {
   return execFileSync(command, args, { encoding: 'utf8', ...options });
+}
+
+function runPnpm(args, options = {}) {
+  return run('npx', ['--yes', packageManager, ...args], options);
 }
 
 async function checkCli(consumer) {
@@ -94,16 +99,14 @@ async function checkCli(consumer) {
 }
 
 try {
-  run(
-    'pnpm',
+  runPnpm(
     ['--filter', '@reaatech/structured-repair-core', 'pack', '--pack-destination', temporary],
     {
       cwd: root,
       stdio: 'inherit',
     },
   );
-  run(
-    'pnpm',
+  runPnpm(
     ['--filter', '@reaatech/structured-repair-mcp', 'pack', '--pack-destination', temporary],
     {
       cwd: root,
@@ -192,8 +195,7 @@ await server.close();
 void startServer;
 `,
   );
-  run(
-    'pnpm',
+  runPnpm(
     [
       'exec',
       'tsc',

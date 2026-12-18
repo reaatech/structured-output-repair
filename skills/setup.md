@@ -19,7 +19,7 @@ An AI agent with this skill can:
 
 2. **Package Manager Setup**
    - Configure `package.json` as `"private": true` workspace root
-   - Set `"packageManager": "pnpm@10.22.0"`
+   - Set `"packageManager": "pnpm@12.29.0"`
    - Add workspace-level devDependencies (biome, turbo, typescript, vitest, changesets)
 
 3. **TypeScript Configuration**
@@ -75,7 +75,7 @@ After using this skill, the agent should deliver:
 
 This skill requires:
 - Node.js 22 (pinned in `.nvmrc`)
-- pnpm 10.22+ installed
+- pnpm 12.29+ installed
 - Basic understanding of TypeScript and monorepos
 
 ## Monorepo Convention

@@ -80,7 +80,8 @@ This skill requires:
 ```
 packages/mcp/
 ├── src/
-│   ├── index.ts         # Binary entry (#!/usr/bin/env node, calls startServer)
+│   ├── index.ts         # Side-effect-free library exports
+│   ├── cli.ts           # Binary entry (#!/usr/bin/env node, calls startServer)
 │   ├── server.ts        # MCP server, tools, request handlers
 │   ├── server.test.ts   # Tests for MCP server tools
 │   ├── utils.ts         # JSON Schema → Zod conversion

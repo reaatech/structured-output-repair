@@ -14,15 +14,15 @@ An AI agent with this skill can:
 
 1. **Understand the CI Workflow** (`.github/workflows/ci.yml`)
    - Multi-job pipeline: install → (audit, format, lint, typecheck) → build → (test [matrix 20/22], coverage) → all-checks
-   - Artifact passing between jobs via `actions/cache@v4` and `actions/upload-artifact@v4`
+   - Artifact passing between jobs via `actions/cache@v6` and `actions/upload-artifact@v7`
    - Concurrency with `cancel-in-progress: true`
    - Coverage summary posted to GitHub step summary
 
 2. **Understand the Release Workflow** (`.github/workflows/release.yml`)
-   - Triggered on push to `main` and `workflow_dispatch`
-   - Uses `changesets/action@v1` for automated versioning
-   - Publishes to npm with provenance (`NPM_CONFIG_PROVENANCE: 'true'`)
-   - Mirrors published packages to GitHub Packages
+   - Triggered by `workflow_dispatch`
+   - Uses `changesets/action@v2` for automated versioning and publication
+   - Publishes to npm using trusted publishing with `PNPM_CONFIG_PROVENANCE: 'true'`
+   - Uses `pnpm version-packages:ci` and `pnpm release` for CI-safe versioning and publication
    - Concurrency with `cancel-in-progress: false`
 
 3. **Configure Dependabot** (`.github/dependabot.yml`)
@@ -31,7 +31,7 @@ An AI agent with this skill can:
    - `rebase-strategy: auto`, `open-pull-requests-limit: 10`
 
 4. **GitHub Repository Settings**
-   - `NPM_TOKEN` repository secret for npm publishing
+   - npm trusted publishers configured for each package and `release.yml`
    - Actions permissions: "Read and write" + "Allow PR creation"
    - Branch protection on `main` requiring CI checks
 
@@ -68,7 +68,7 @@ After using this skill, the agent should deliver:
 - [ ] All workflows validated (syntax checks)
 - [ ] CI passes on PR
 - [ ] Release workflow generates Version Packages PR
-- [ ] `NPM_TOKEN` secret configured in GitHub
+- [ ] npm trusted publishers configured; no npm token workflow references
 
 ## Dependencies
 
@@ -125,22 +125,22 @@ This skill requires:
 ## Key Conventions
 
 ### Action versions
-All actions pinned to `v4` (`actions/checkout@v4`, `pnpm/action-setup@v4`, `actions/setup-node@v4`, `actions/cache@v4`).
+Current major versions include `actions/checkout@v7`, `actions/setup-node@v7`, `pnpm/action-setup@v6`, `actions/cache@v6`, and `changesets/action@v2`.
 
 ### Node.js versions
 Matrix tests on Node `[20, 22]`. Default env uses `NODE_VERSION: 22`.
 
 ### pnpm
-Uses `pnpm/action-setup@v4` which reads `packageManager` from root `package.json` (`pnpm@10.22.0`).
+Uses `pnpm/action-setup@v6`, which reads `packageManager` from root `package.json` (`pnpm@12.29.0`).
 
 ### Release flow
 1. PR with changeset merges to `main`
 2. Release workflow opens/updates a "Version Packages" PR
 3. Version Packages PR bumps versions + CHANGELOGs
-4. Merging Version Packages PR triggers publish to npm + GitHub Packages mirror
+4. Merging the Version Packages PR prepares versions and changelogs; dispatch Release to publish to npm
 
 ### NPM Provenance
-Enabled via `NPM_CONFIG_PROVENANCE: 'true'` in the release workflow. Requires `id-token: write` permission and matching `repository.url` in each `package.json`.
+Enabled via `PNPM_CONFIG_PROVENANCE: 'true'` in the release workflow. Requires `id-token: write`, an npm trusted publisher matching `release.yml`, and matching `repository.url` in each `package.json`.
 
 ## First-Publish Bootstrap
 
@@ -158,13 +158,13 @@ The first publish to npm must be done manually from a local machine. CI cannot c
 ## Troubleshooting
 
 ### Issue: CI can't find pnpm
-- **Solution**: Verify `pnpm/action-setup@v4` is before `setup-node` with `cache: 'pnpm'`
+- **Solution**: Verify `pnpm/action-setup@v6` is before `setup-node` with `cache: 'pnpm'`
 
 ### Issue: Version Packages PR not created
 - **Solution**: Check Actions permissions: "Read and write" + "Allow PR creation"
 
 ### Issue: npm publish fails with 404
-- **Solution**: First publish must be done manually
+- **Solution**: Verify the npm trusted publisher matches the repository and `release.yml` exactly
 
 ### Issue: Provenance verification fails
 - **Solution**: Ensure `id-token: write` permission and `repository.url` in package.json matches
