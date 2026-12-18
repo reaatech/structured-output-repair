@@ -234,6 +234,25 @@ pnpm version-packages
 # Actions → Release → Run workflow
 ```
 
+After Changesets publishes new package versions to npm, Release mirrors exactly those versions to GitHub Packages. The mirror job has only `contents: read` and `packages: write`; npm publication remains in the OIDC-enabled release job. The mirror uses `pnpm publish` to resolve workspace dependency ranges and authenticates to `npm.pkg.github.com` with an isolated npm configuration containing only the workflow `GITHUB_TOKEN`. It never publishes to npm.
+
+To backfill or recover a partial mirror, run **GitHub Packages** from the Actions tab. Leave `packages` empty to select every current public package under `packages/`; the private workspace root is excluded. Keep `dry_run` enabled to verify releases, test, build, and run packed-package smoke tests without publishing either registry:
+
+```bash
+gh workflow run github-packages.yml --repo reaatech/structured-output-repair \
+  -f dry_run=true
+```
+
+Disable `dry_run` to publish, optionally selecting current or historical releases with a JSON array:
+
+```bash
+gh workflow run github-packages.yml --repo reaatech/structured-output-repair \
+  -f packages='[{"name":"@reaatech/structured-repair-core","version":"2.0.0"}]' \
+  -f dry_run=false
+```
+
+Every selected version must exist on npm and have a matching remote `<package>@<version>` tag whose tagged manifest is public and has the requested name and version. The workflow checks out each release commit in a temporary worktree, runs frozen installation, tests, build, and packed ESM/CJS/declaration/CLI smoke checks, then publishes only to GitHub Packages and verifies the registry record. Existing mirror versions are skipped, so rerunning after a partial failure processes only missing versions. Historical versions without matching remote tags cannot be backfilled until those tags exist.
+
 ## Resources
 
 - [AGENTS.md](./AGENTS.md) - AI agent development guide
